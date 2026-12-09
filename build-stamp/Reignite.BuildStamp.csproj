@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Packs build/Reignite.BuildStamp.targets as a development-only NuGet package: no assembly, nothing at runtime, and it is
+    not passed on to the customer's own consumers (DevelopmentDependency). Works for PackageReference and packages.config.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <PackageId>Reignite.BuildStamp</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>Reignite Software Performance</Authors>
+    <Description>Writes reignite-build.json (repository, branch, commit, build) into your build and publish output, so Reignite's production profilers can tie a trace to the exact code that was running. Build-time only; adds nothing to your app at runtime.</Description>
+    <PackageTags>reignite;profiler;build;sourcecontrol</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <!-- NU5111: tools/reignite-stamp.ps1 is a pipeline script, deliberately not an install script. -->
+    <NoWarn>$(NoWarn);NU5128;NU5111</NoWarn>
+    <!-- This project must not stamp itself. -->
+    <ReigniteBuildStampEnabled>false</ReigniteBuildStampEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="build\Reignite.BuildStamp.targets" Pack="true" PackagePath="build\Reignite.BuildStamp.targets" />
+    <None Include="build\Reignite.BuildStamp.targets" Pack="true" PackagePath="buildTransitive\Reignite.BuildStamp.targets" />
+    <None Include="tools\reignite-stamp.ps1" Pack="true" PackagePath="tools\reignite-stamp.ps1" />
+    <None Include="README.md" Pack="true" PackagePath="README.md" />
+  </ItemGroup>
+  <PropertyGroup>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,170 @@
+<Project>
+  <!--
+    Reignite build stamp. Writes reignite-build.json next to the app's assemblies at build time and carries it into the
+    publish output, so a Reignite profiler in production knows exactly which code is running (repository, branch, commit,
+    build). Works for SDK-style projects (.NET 8+, .NET Framework) and legacy .NET Framework web projects (packages.config).
+
+    Sources, first match wins per field:
+      1. explicit MSBuild properties: ReigniteRepository, ReigniteBranch, ReigniteCommit, ReigniteBuildId, ReigniteBuildUrl
+      2. the CI system's own variables: GitHub Actions, Azure DevOps, GitLab, Bitbucket, Jenkins, TeamCity
+      3. git in the project directory
+    Credentials embedded in a remote URL are removed. Nothing else about the build machine is recorded.
+
+    Switches: ReigniteBuildStampEnabled=false (off), ReigniteBuildStampRequired=true (a missing commit fails the build).
+  -->
+  <PropertyGroup>
+    <ReigniteBuildStampEnabled Condition="'$(ReigniteBuildStampEnabled)' == ''">true</ReigniteBuildStampEnabled>
+    <ReigniteBuildStampRequired Condition="'$(ReigniteBuildStampRequired)' == ''">false</ReigniteBuildStampRequired>
+    <ReigniteBuildStampFileName>reignite-build.json</ReigniteBuildStampFileName>
+    <ReigniteBuildStampVersion>1.0.0</ReigniteBuildStampVersion>
+    <!-- Legacy web publishing (Web Publishing Pipeline): bring the stamp into the package/folder publish. -->
+    <CopyAllFilesToSingleFolderForPackageDependsOn>$(CopyAllFilesToSingleFolderForPackageDependsOn);ReigniteBuildStampForWebPublish</CopyAllFilesToSingleFolderForPackageDependsOn>
+    <CopyAllFilesToSingleFolderForMsdeployDependsOn>$(CopyAllFilesToSingleFolderForMsdeployDependsOn);ReigniteBuildStampForWebPublish</CopyAllFilesToSingleFolderForMsdeployDependsOn>
+  </PropertyGroup>
+
+  <Target Name="ReigniteResolveBuildStamp" Condition="'$(ReigniteBuildStampEnabled)' == 'true'">
+    <PropertyGroup>
+      <_RbsRepository>$(ReigniteRepository)</_RbsRepository>
+      <_RbsBranch>$(ReigniteBranch)</_RbsBranch>
+      <_RbsCommit>$(ReigniteCommit)</_RbsCommit>
+      <_RbsBuildId>$(ReigniteBuildId)</_RbsBuildId>
+      <_RbsBuildUrl>$(ReigniteBuildUrl)</_RbsBuildUrl>
+      <_RbsBy Condition="'$(_RbsCommit)' != ''">msbuild-property</_RbsBy>
+    </PropertyGroup>
+
+    <!-- GitHub Actions -->
+    <PropertyGroup Condition="'$(_RbsBy)' == '' and '$(GITHUB_ACTIONS)' == 'true'">
+      <_RbsBy>github-actions</_RbsBy>
+      <_RbsCommit Condition="'$(_RbsCommit)' == ''">$(GITHUB_SHA)</_RbsCommit>
+      <_RbsRepository Condition="'$(_RbsRepository)' == ''">$(GITHUB_SERVER_URL)/$(GITHUB_REPOSITORY)</_RbsRepository>
+      <_RbsBranch Condition="'$(_RbsBranch)' == '' and '$(GITHUB_HEAD_REF)' != ''">$(GITHUB_HEAD_REF)</_RbsBranch>
+      <_RbsBranch Condition="'$(_RbsBranch)' == ''">$(GITHUB_REF_NAME)</_RbsBranch>
+      <_RbsBuildId Condition="'$(_RbsBuildId)' == ''">$(GITHUB_RUN_ID)</_RbsBuildId>
+      <_RbsBuildUrl Condition="'$(_RbsBuildUrl)' == ''">$(GITHUB_SERVER_URL)/$(GITHUB_REPOSITORY)/actions/runs/$(GITHUB_RUN_ID)</_RbsBuildUrl>
+    </PropertyGroup>
+    <!-- Azure DevOps -->
+    <PropertyGroup Condition="'$(_RbsBy)' == '' and '$(TF_BUILD)' == 'True'">
+      <_RbsBy>azure-devops</_RbsBy>
+      <_RbsCommit Condition="'$(_RbsCommit)' == ''">$(BUILD_SOURCEVERSION)</_RbsCommit>
+      <_RbsRepository Condition="'$(_RbsRepository)' == ''">$(BUILD_REPOSITORY_URI)</_RbsRepository>
+      <_RbsBranch Condition="'$(_RbsBranch)' == ''">$(BUILD_SOURCEBRANCH.Replace('refs/heads/', ''))</_RbsBranch>
+      <_RbsBuildId Condition="'$(_RbsBuildId)' == ''">$(BUILD_BUILDID)</_RbsBuildId>
+      <_RbsBuildUrl Condition="'$(_RbsBuildUrl)' == '' and '$(SYSTEM_COLLECTIONURI)' != ''">$(SYSTEM_COLLECTIONURI)$(SYSTEM_TEAMPROJECT)/_build/results?buildId=$(BUILD_BUILDID)</_RbsBuildUrl>
+    </PropertyGroup>
+    <!-- GitLab -->
+    <PropertyGroup Condition="'$(_RbsBy)' == '' and '$(GITLAB_CI)' == 'true'">
+      <_RbsBy>gitlab</_RbsBy>
+      <_RbsCommit Condition="'$(_RbsCommit)' == ''">$(CI_COMMIT_SHA)</_RbsCommit>
+      <_RbsRepository Condition="'$(_RbsRepository)' == ''">$(CI_PROJECT_URL)</_RbsRepository>
+      <_RbsBranch Condition="'$(_RbsBranch)' == ''">$(CI_COMMIT_REF_NAME)</_RbsBranch>
+      <_RbsBuildId Condition="'$(_RbsBuildId)' == ''">$(CI_PIPELINE_ID)</_RbsBuildId>
+      <_RbsBuildUrl Condition="'$(_RbsBuildUrl)' == ''">$(CI_PIPELINE_URL)</_RbsBuildUrl>
+    </PropertyGroup>
+    <!-- Bitbucket Pipelines -->
+    <PropertyGroup Condition="'$(_RbsBy)' == '' and '$(BITBUCKET_COMMIT)' != ''">
+      <_RbsBy>bitbucket</_RbsBy>
+      <_RbsCommit Condition="'$(_RbsCommit)' == ''">$(BITBUCKET_COMMIT)</_RbsCommit>
+      <_RbsRepository Condition="'$(_RbsRepository)' == ''">$(BITBUCKET_GIT_HTTP_ORIGIN)</_RbsRepository>
+      <_RbsBranch Condition="'$(_RbsBranch)' == ''">$(BITBUCKET_BRANCH)</_RbsBranch>
+      <_RbsBuildId Condition="'$(_RbsBuildId)' == ''">$(BITBUCKET_BUILD_NUMBER)</_RbsBuildId>
+    </PropertyGroup>
+    <!-- Jenkins (Git plugin) -->
+    <PropertyGroup Condition="'$(_RbsBy)' == '' and '$(JENKINS_URL)' != '' and '$(GIT_COMMIT)' != ''">
+      <_RbsBy>jenkins</_RbsBy>
+      <_RbsCommit Condition="'$(_RbsCommit)' == ''">$(GIT_COMMIT)</_RbsCommit>
+      <_RbsRepository Condition="'$(_RbsRepository)' == ''">$(GIT_URL)</_RbsRepository>
+      <_RbsBranch Condition="'$(_RbsBranch)' == ''">$(GIT_BRANCH.Replace('origin/', ''))</_RbsBranch>
+      <_RbsBuildId Condition="'$(_RbsBuildId)' == ''">$(BUILD_NUMBER)</_RbsBuildId>
+      <_RbsBuildUrl Condition="'$(_RbsBuildUrl)' == ''">$(BUILD_URL)</_RbsBuildUrl>
+    </PropertyGroup>
+    <!-- TeamCity -->
+    <PropertyGroup Condition="'$(_RbsBy)' == '' and '$(TEAMCITY_VERSION)' != '' and '$(BUILD_VCS_NUMBER)' != ''">
+      <_RbsBy>teamcity</_RbsBy>
+      <_RbsCommit Condition="'$(_RbsCommit)' == ''">$(BUILD_VCS_NUMBER)</_RbsCommit>
+      <_RbsBuildId Condition="'$(_RbsBuildId)' == ''">$(BUILD_NUMBER)</_RbsBuildId>
+    </PropertyGroup>
+
+    <!-- git fills whatever is still missing (local builds, Kudu builds, CI systems not listed above). -->
+    <Exec Condition="'$(_RbsCommit)' == ''" Command="git rev-parse HEAD" WorkingDirectory="$(MSBuildProjectDirectory)"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_RbsGitCommit" />
+    </Exec>
+    <Exec Condition="'$(_RbsRepository)' == ''" Command="git config --get remote.origin.url" WorkingDirectory="$(MSBuildProjectDirectory)"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_RbsGitRepository" />
+    </Exec>
+    <Exec Condition="'$(_RbsBranch)' == ''" Command="git rev-parse --abbrev-ref HEAD" WorkingDirectory="$(MSBuildProjectDirectory)"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_RbsGitBranch" />
+    </Exec>
+    <PropertyGroup>
+      <_RbsBy Condition="'$(_RbsBy)' == '' and '$(_RbsCommit)' == '' and $([System.Text.RegularExpressions.Regex]::IsMatch('$(_RbsGitCommit)', '^[0-9a-fA-F]{40}$'))">git</_RbsBy>
+      <_RbsCommit Condition="'$(_RbsCommit)' == '' and $([System.Text.RegularExpressions.Regex]::IsMatch('$(_RbsGitCommit)', '^[0-9a-fA-F]{40}$'))">$(_RbsGitCommit)</_RbsCommit>
+      <_RbsRepository Condition="'$(_RbsRepository)' == '' and '$(_RbsGitRepository)' != '' and !$(_RbsGitRepository.Contains('fatal'))">$(_RbsGitRepository)</_RbsRepository>
+      <_RbsBranch Condition="'$(_RbsBranch)' == '' and '$(_RbsGitBranch)' != 'HEAD' and !$(_RbsGitBranch.Contains('fatal'))">$(_RbsGitBranch)</_RbsBranch>
+
+      <!-- Never write credentials: https://user:token@host/... becomes https://host/... -->
+      <_RbsRepository>$([System.Text.RegularExpressions.Regex]::Replace('$(_RbsRepository)', '://[^/@]+@', '://'))</_RbsRepository>
+      <_RbsCommitValid>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_RbsCommit)', '^[0-9a-fA-F]{7,40}$'))</_RbsCommitValid>
+    </PropertyGroup>
+
+    <Error Condition="'$(_RbsCommitValid)' != 'True' and '$(ReigniteBuildStampRequired)' == 'true'" Code="RBS001"
+           Text="Reignite build stamp: no commit found (no CI variables, no git, no ReigniteCommit). Set ReigniteCommit, build from a git checkout, or set ReigniteBuildStampRequired=false." />
+    <Warning Condition="'$(_RbsCommitValid)' != 'True' and '$(ReigniteBuildStampRequired)' != 'true'" Code="RBS001"
+             Text="Reignite build stamp: no commit found, so production traces cannot be tied to this code. Set ReigniteCommit or build from a git checkout." />
+
+    <PropertyGroup>
+      <_RbsCommit Condition="'$(_RbsCommitValid)' != 'True'"></_RbsCommit>
+      <_RbsFile>$(OutDir)$(ReigniteBuildStampFileName)</_RbsFile>
+      <!-- A .NET Framework web app's publish root IS the IIS site root, which can serve .json: keep the stamp in bin (never served).
+           ASP.NET Core serves only wwwroot, so its app folder is safe. -->
+      <_RbsPublishPath>$(ReigniteBuildStampFileName)</_RbsPublishPath>
+      <_RbsPublishPath Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework' and Exists('$(MSBuildProjectDirectory)\Web.config')">bin\$(ReigniteBuildStampFileName)</_RbsPublishPath>
+    </PropertyGroup>
+  </Target>
+
+  <!-- Write the stamp next to the assemblies (bin\ for .NET Framework web apps; the app folder for .NET). -->
+  <Target Name="ReigniteWriteBuildStamp" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="ReigniteResolveBuildStamp"
+          Condition="'$(ReigniteBuildStampEnabled)' == 'true'">
+    <PropertyGroup>
+      <_RbsJson>{
+  "schemaVersion": 1,
+  "repository": "$(_RbsRepository.Replace('\', '\\').Replace('"', '\"'))",
+  "branch": "$(_RbsBranch.Replace('\', '\\').Replace('"', '\"'))",
+  "commit": "$(_RbsCommit)",
+  "buildId": "$(_RbsBuildId.Replace('\', '\\').Replace('"', '\"'))",
+  "buildUrl": "$(_RbsBuildUrl.Replace('\', '\\').Replace('"', '\"'))",
+  "project": "$(MSBuildProjectName)",
+  "configuration": "$(Configuration)",
+  "builtUtc": "$([System.DateTime]::UtcNow.ToString('o'))",
+  "stampedBy": "$(_RbsBy)",
+  "stampVersion": "$(ReigniteBuildStampVersion)"
+}</_RbsJson>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_RbsFile)" Lines="$(_RbsJson)" Overwrite="true" WriteOnlyWhenDifferent="false" />
+    <ItemGroup>
+      <FileWrites Include="$(_RbsFile)" />
+    </ItemGroup>
+    <Message Importance="normal" Text="Reignite build stamp: $(_RbsFile) (commit '$(_RbsCommit)', via $(_RbsBy))" />
+  </Target>
+
+  <!-- SDK-style publish (dotnet publish, Visual Studio folder/zip publish). -->
+  <Target Name="ReigniteBuildStampForPublish" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="ReigniteResolveBuildStamp"
+          Condition="'$(ReigniteBuildStampEnabled)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(_RbsFile)" Condition="Exists('$(_RbsFile)')">
+        <RelativePath>$(_RbsPublishPath)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
+  <!-- Legacy .NET Framework web publish (Web Publishing Pipeline): the stamp goes to bin\ in the package. -->
+  <Target Name="ReigniteBuildStampForWebPublish" DependsOnTargets="ReigniteResolveBuildStamp" Condition="'$(ReigniteBuildStampEnabled)' == 'true'">
+    <ItemGroup>
+      <FilesForPackagingFromProject Include="$(_RbsFile)" Condition="Exists('$(_RbsFile)')">
+        <DestinationRelativePath>bin\$(ReigniteBuildStampFileName)</DestinationRelativePath>
+      </FilesForPackagingFromProject>
+    </ItemGroup>
+  </Target>
+</Project>
