@@ -46,6 +46,16 @@ jobs:
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
+      - name: Check the packed text files are clean UTF-8
+        # nuget.org rejects the push (400, "readme must be plain text using UTF-8") for a control character in the
+        # README; catch it here, before a version number is burned on a failed push.
+        run: |
+          set -euo pipefail
+          for f in build-stamp/README.md LICENSE NOTICE; do
+            if grep -naP '[\x00-\x08\x0b\x0c\x0e-\x1f]' "$f"; then echo "::error::$f contains a control character"; exit 1; fi
+            iconv -f UTF-8 -t UTF-8 "$f" > /dev/null || { echo "::error::$f is not valid UTF-8"; exit 1; }
+          done
+
       - name: Pack
         run: dotnet pack build-stamp/Reignite.BuildStamp.csproj -c Release -o nupkg
 

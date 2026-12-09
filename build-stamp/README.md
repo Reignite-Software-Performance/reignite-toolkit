@@ -51,7 +51,7 @@ Every `build` and `publish` then writes the file: `dotnet publish`, Visual Studi
 Copy [`build/Reignite.BuildStamp.targets`](build/Reignite.BuildStamp.targets) into your repository (for example `build/`), then import it at the end of the web project:
 
 ```xml
-<Import Project="..uildReignite.BuildStamp.targets" />
+<Import Project="..\build\Reignite.BuildStamp.targets" />
 ```
 
 It behaves exactly like the package.
