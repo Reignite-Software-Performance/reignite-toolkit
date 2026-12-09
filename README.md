@@ -14,3 +14,8 @@ Documentation: https://docs.reigniteperformance.com/profiling-in-production/buil
 Bump `<Version>` in `build-stamp/Reignite.BuildStamp.csproj`, merge, then push the tag `build-stamp-v<version>`. The
 `publish-build-stamp.yml` workflow packs, installs the package into a test web project, checks the stamp, and pushes to
 nuget.org with trusted publishing (no stored API key).
+
+## License
+
+Reignite Source-Available License 1.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)). Development, testing, staging and
+evaluation are free. Production use requires an active Reignite plan: https://reigniteperformance.com

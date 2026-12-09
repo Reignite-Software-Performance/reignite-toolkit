@@ -13,6 +13,9 @@
     <PackageProjectUrl>https://docs.reigniteperformance.com/profiling-in-production/build-stamp.html</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Reignite-Software-Performance/reignite-toolkit</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
+    <Copyright>Copyright (c) 2026 Reignite Software Performance. All rights reserved.</Copyright>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <DevelopmentDependency>true</DevelopmentDependency>
     <!-- NU5111: tools/reignite-stamp.ps1 is a pipeline script, deliberately not an install script. -->
@@ -25,6 +28,9 @@
     <None Include="build\Reignite.BuildStamp.targets" Pack="true" PackagePath="buildTransitive\Reignite.BuildStamp.targets" />
     <None Include="tools\reignite-stamp.ps1" Pack="true" PackagePath="tools\reignite-stamp.ps1" />
     <None Include="README.md" Pack="true" PackagePath="README.md" />
+    <!-- PackagePath "" = package root (a name without an extension would be read as a folder). -->
+    <None Include="../LICENSE" Pack="true" PackagePath="" />
+    <None Include="../NOTICE" Pack="true" PackagePath="" />
   </ItemGroup>
   <PropertyGroup>
     <PackageReadmeFile>README.md</PackageReadmeFile>

@@ -131,3 +131,8 @@ Every trace records which source it used. If none applies, Reignite records that
 To propose a fix, Reignite needs **read access to the repository** named in the stamp, and permission to open a **draft pull request** from a branch it creates.
 
 The fix is deliberately small: one concern, a few lines, no refactoring, formatting or dependency changes. It is cut from the stamped commit and reviewed by a Reignite performance architect before your team sees it as ready for review. Merging and deploying stay entirely with your team.
+
+## License
+
+Reignite Source-Available License 1.0 (see LICENSE and NOTICE). Development, testing, staging and evaluation are free.
+Production use requires an active Reignite plan: https://reigniteperformance.com
