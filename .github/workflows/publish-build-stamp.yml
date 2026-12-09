@@ -1,0 +1,77 @@
+name: Publish Reignite.BuildStamp
+
+# Trusted publishing: no long-lived API key exists anywhere. The NuGet/login step exchanges a GitHub OIDC token for a
+# short-lived key scoped to the policy on nuget.org, which names THIS repository, THIS file (publish-build-stamp.yml)
+# and the environment below. Change any of the three and the exchange fails.
+#
+# Release: bump <Version> in build-stamp/Reignite.BuildStamp.csproj, then push a tag build-stamp-v<that version>.
+# A manual run (workflow_dispatch) builds, packs and tests without pushing unless "push" is ticked.
+
+on:
+  push:
+    tags: ['build-stamp-v*']
+  workflow_dispatch:
+    inputs:
+      push:
+        description: 'Push to nuget.org (unchecked = pack and test only)'
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write   # required for the OIDC token exchange
+  contents: read
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    environment: nuget   # must equal the Environment on the nuget.org policy
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Read the package version
+        id: version
+        run: |
+          set -euo pipefail
+          v=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' build-stamp/Reignite.BuildStamp.csproj)
+          [ -n "$v" ] || { echo "::error::no <Version> in the csproj"; exit 1; }
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "build-stamp-v$v" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match the csproj version $v"; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Pack
+        run: dotnet pack build-stamp/Reignite.BuildStamp.csproj -c Release -o nupkg
+
+      - name: Verify exactly one package was produced
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          match=(nupkg/Reignite.BuildStamp.${{ steps.version.outputs.version }}.nupkg)
+          [ ${#match[@]} -eq 1 ] || { echo "::error::expected Reignite.BuildStamp.${{ steps.version.outputs.version }}.nupkg"; ls nupkg; exit 1; }
+
+      - name: Install it in a web project and check the stamp
+        run: bash build-stamp/test/consumer.sh nupkg "${{ steps.version.outputs.version }}"
+
+      - name: NuGet login (OIDC)
+        if: github.event_name == 'push' || inputs.push
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}   # nuget.org username; must equal the policy owner
+
+      - name: Push
+        if: github.event_name == 'push' || inputs.push
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "nupkg/Reignite.BuildStamp.${{ steps.version.outputs.version }}.nupkg" \
+            --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate

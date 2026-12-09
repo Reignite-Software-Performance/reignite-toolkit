@@ -10,6 +10,9 @@
     <Authors>Reignite Software Performance</Authors>
     <Description>Writes reignite-build.json (repository, branch, commit, build) into your build and publish output, so Reignite's production profilers can tie a trace to the exact code that was running. Build-time only; adds nothing to your app at runtime.</Description>
     <PackageTags>reignite;profiler;build;sourcecontrol</PackageTags>
+    <PackageProjectUrl>https://docs.reigniteperformance.com/profiling-in-production/build-stamp.html</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Reignite-Software-Performance/reignite-toolkit</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <DevelopmentDependency>true</DevelopmentDependency>
     <!-- NU5111: tools/reignite-stamp.ps1 is a pipeline script, deliberately not an install script. -->
