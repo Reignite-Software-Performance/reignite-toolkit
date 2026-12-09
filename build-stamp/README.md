@@ -30,19 +30,33 @@ The profilers can't work out the commit from a running process. Your build knows
 - **.NET Framework web apps:** `bin\reignite-build.json`. IIS never serves `bin\`, so the file is not publicly readable.
 - **.NET (ASP.NET Core):** the app folder, next to `YourApp.dll`. Only `wwwroot\` is served, so this folder is not reachable either.
 
-## Option A: import the targets file (recommended)
+## Option A: the NuGet package (recommended)
 
-Copy [`build/Reignite.BuildStamp.targets`](build/Reignite.BuildStamp.targets) into your repository (for example `build/`), then import it from the **web project** (the one you publish), at the end of the `.csproj`:
+Add [`Reignite.BuildStamp`](https://www.nuget.org/packages/Reignite.BuildStamp) to the **web project** (the one you publish):
+
+```powershell
+dotnet add package Reignite.BuildStamp
+```
+
+```xml
+<PackageReference Include="Reignite.BuildStamp" Version="1.0.0" PrivateAssets="all" />
+```
+
+Classic `packages.config` web projects: `Install-Package Reignite.BuildStamp` (it adds the import to your `.csproj`).
+
+Every `build` and `publish` then writes the file: `dotnet publish`, Visual Studio publish, MSBuild Web Deploy and Kudu/App Service builds. The package is build-time only: no assembly, nothing at runtime, and not passed on to your own consumers.
+
+## Option B: import the targets file (no package)
+
+Copy [`build/Reignite.BuildStamp.targets`](build/Reignite.BuildStamp.targets) into your repository (for example `build/`), then import it at the end of the web project:
 
 ```xml
 <Import Project="..uildReignite.BuildStamp.targets" />
 ```
 
-This works for SDK-style projects (.NET Framework or .NET) and for classic .NET Framework web projects. Every `build` and `publish` then writes the file: `dotnet publish`, Visual Studio publish, MSBuild Web Deploy and Kudu/App Service builds.
+It behaves exactly like the package.
 
-> A NuGet package (`Reignite.BuildStamp`) carrying the same targets is planned. Until it is on nuget.org, import the file. The package project is [`Reignite.BuildStamp.csproj`](Reignite.BuildStamp.csproj).
-
-The targets fill each field from the first of these that has it:
+Options A and B fill each field from the first of these that has it:
 
 1. MSBuild properties you set yourself: `ReigniteRepository`, `ReigniteBranch`, `ReigniteCommit`, `ReigniteBuildId`, `ReigniteBuildUrl`.
 2. Your CI system's built-in variables: GitHub Actions, Azure DevOps, GitLab, Bitbucket Pipelines, Jenkins (Git plugin), TeamCity.
@@ -57,7 +71,7 @@ Settings:
 
 If no commit is found, the build still succeeds and shows warning `RBS001`.
 
-## Option B: a pipeline step (no project change)
+## Option C: a pipeline step (no project change)
 
 Download [`tools/reignite-stamp.ps1`](tools/reignite-stamp.ps1) and run it as a step **after publish**, from inside your repository's checkout. It applies the same rules and writes the same file. It needs Windows PowerShell 5.1 or PowerShell 7, and `git` when no CI variables are present.
 
@@ -86,20 +100,20 @@ Azure DevOps example:
     arguments: -Output $(Build.ArtifactStagingDirectory)/publish -Required
 ```
 
-## Option C: App Service settings (last resort)
+## Option D: App Service settings (last resort)
 
 If the build can't be touched at all, set these app settings at deployment time:
 - `REIGNITE_CODE_COMMIT`: the full commit sha, never a branch name
 - `REIGNITE_CODE_REPOSITORY`: `owner/repo` or the repository URL
 - `REIGNITE_CODE_BRANCH`
 
-This is weaker than A or B: the setting describes what the deployment *says* it deployed, and it goes stale if someone deploys without updating it.
+This is weaker than A, B or C: the setting describes what the deployment *says* it deployed, and it goes stale if someone deploys without updating it.
 
 ## How the profilers decide (strongest first)
 
 | Source | Recorded as | When it applies |
 |---|---|---|
-| `reignite-build.json` | `build-stamp` | Options A or B |
+| `reignite-build.json` | `build-stamp` | Options A, B or C |
 | App Service `SCM_COMMIT_ID` | `scm-commit-id` | App Service deployments from source control (Kudu) |
 | `AssemblyInformationalVersion` `x.y.z+<sha>` | `assembly-version` | .NET SDK builds from a git checkout (on by default since .NET 8) |
 | `REIGNITE_CODE_COMMIT` | `deployment-pin` | Option C |
