@@ -24,6 +24,13 @@ git add -A && git -c user.email=ci@example.test -c user.name=ci commit -qm init
 head="$(git rev-parse HEAD)"
 # Isolated package cache so a previously installed copy of the same version can never stand in for this build.
 export NUGET_PACKAGES="$work/.packages"
+# Exercise the git path (the one that strips remote-URL credentials). On a CI runner the CI's own variables would
+# otherwise win and stamp the toolkit's commit instead of this test repo's.
+for v in GITHUB_ACTIONS GITHUB_HEAD_REF GITHUB_REF_NAME GITHUB_REPOSITORY GITHUB_RUN_ID GITHUB_SERVER_URL GITHUB_SHA \
+  BUILD_BUILDID BUILD_REPOSITORY_URI BUILD_SOURCEVERSION SYSTEM_COLLECTIONURI SYSTEM_TEAMPROJECT \
+  GITLAB_CI CI_COMMIT_REF_NAME CI_COMMIT_SHA CI_PIPELINE_ID CI_PIPELINE_URL CI_PROJECT_URL \
+  BITBUCKET_BRANCH BITBUCKET_BUILD_NUMBER BITBUCKET_COMMIT BITBUCKET_GIT_HTTP_ORIGIN \
+  JENKINS_URL GIT_COMMIT GIT_URL BUILD_NUMBER BUILD_URL TEAMCITY_VERSION BUILD_VCS_NUMBER; do unset "$v"; done
 dotnet publish -c Release -o out --nologo -v q
 for f in out/reignite-build.json "$(find bin -name reignite-build.json | head -1)"; do
   [ -f "$f" ] || { echo "::error::missing $f"; exit 1; }
